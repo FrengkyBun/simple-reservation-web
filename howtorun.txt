@@ -1,0 +1,35 @@
+1) Upload your local project directory to GitHub
+A. Create an empty GitHub repo
+
+On GitHub → New repository → name it (e.g., myapp) → Create.
+
+B. From your project folder (first time)
+# go to your project directory
+cd /path/to/your/project
+
+# initialize git and make your first commit
+git init
+git add .
+git commit -m "Initial commit"
+
+# OPTIONAL: create a .gitignore (e.g., for Node)
+# npx gitignore node  (or add your own .gitignore)
+# git add .gitignore && git commit -m "Add gitignore"
+
+# add the remote (replace URL with your repo's HTTPS or SSH URL)
+git remote add origin https://github.com/<your-username>/myapp.git
+
+# push the main branch
+git branch -M main
+git push -u origin main
+
+
+Already had commits locally? Skip git init and just set the remote + git push -u origin main.
+
+C. Next updates (later)
+git add -A
+git commit -m "Some change"
+git push
+
+2) Pull/clone on another machine and run
+A. Get the code

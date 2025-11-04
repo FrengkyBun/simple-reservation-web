@@ -1,0 +1,30 @@
+server {
+    listen 80;
+    server_name localhost;
+
+    # keep your normal root for /
+    root /var/www/html/public;
+    index index.php index.html;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # Serve the app under /laravel too
+    location /laravel {
+        alias /var/www/html/public;
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location ~ \.php$ {
+        include /etc/nginx/fastcgi_params;
+        fastcgi_pass app:9000;
+
+        # Works for both / and the /laravel alias
+        fastcgi_param SCRIPT_FILENAME $request_filename;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+
+        fastcgi_buffers 16 16k;
+        fastcgi_buffer_size 32k;
+    }
+}

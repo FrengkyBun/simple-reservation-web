@@ -1,0 +1,145 @@
+//Path to prepare the Laravel 11 dev container (before we even worry about app code).
+//2025/10/21
+
+0) Prerequisites
+
+Install Docker Desktop (macOS/Windows) or Docker Engine + Docker Compose (Linux).
+
+(Windows) Enable WSL2.
+
+1) Make a clean project folder
+mkdir laravel11-cms && cd laravel11-cms
+mkdir -p docker/nginx
+
+2) Create the Dockerfile (PHP 8.3 FPM + Composer)
+
+Create Dockerfile in the project root:
+
+FROM php:8.3-fpm-alpine
+
+RUN apk add --no-cache \
+    bash git unzip curl icu-dev oniguruma-dev libzip-dev \
+    libpng-dev libjpeg-turbo-dev libwebp-dev freetype-dev
+
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+ && docker-php-ext-install -j$(nproc) \
+    pdo_mysql mbstring exif pcntl bcmath zip intl gd
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+RUN addgroup -g 1000 app && adduser -G app -u 1000 -D app
+WORKDIR /var/www/html
+USER app
+EXPOSE 9000
+
+3) Add Nginx config
+
+Create docker/nginx/default.conf:
+
+server {
+    listen 80;
+    server_name localhost;
+    root /var/www/html/public;
+    index index.php index.html;
+
+    location / { try_files $uri $uri/ /index.php?$query_string; }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass app:9000;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param PATH_INFO $fastcgi_path_info;
+    }
+}
+
+4) Compose the stack
+
+Create docker-compose.yml:
+
+services:
+  app:
+    build: .
+    container_name: laravel11_app
+    volumes:
+      - .:/var/www/html
+    depends_on: [db, redis]
+    networks: [laravel]
+
+  web:
+    image: nginx:1.25-alpine
+    container_name: laravel11_web
+    ports:
+      - "8080:80"
+    volumes:
+      - .:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [app]
+    networks: [laravel]
+
+  db:
+    image: mysql:8.0
+    container_name: laravel11_db
+    environment:
+      MYSQL_DATABASE: laravel
+      MYSQL_USER: laravel
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - dbdata:/var/lib/mysql
+    networks: [laravel]
+
+  redis:
+    image: redis:7-alpine
+    container_name: laravel11_redis
+    networks: [laravel]
+
+volumes:
+  dbdata:
+
+networks:
+  laravel:
+    driver: bridge
+
+5) Keep images lean
+
+Create .dockerignore:
+
+node_modules
+vendor
+.git
+.env
+
+6) Build & start the containers
+
+From the project root:
+
+docker compose up -d --build
+
+
+At this point, your containers are prepared and running:
+
+app (PHP-FPM 8.3)
+
+web (Nginx on http://localhost:8080
+)
+
+db (MySQL 8)
+
+redis (Redis 7)
+
+7) (Next step preview) Put Laravel inside
+
+If you don’t have the code yet:
+
+docker compose exec app bash
+composer create-project laravel/laravel:^11.0 .
+php artisan key:generate
+exit
+
+
+Then set .env DB hostnames to containers (DB_HOST=db, REDIS_HOST=redis) and run:
+
+docker compose exec app php artisan migrate
+
+
+If you want, say “ready” and I’ll give you the exact .env lines and common dev commands next.
