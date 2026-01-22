@@ -1,43 +1,91 @@
 services:
-  app:
-    build: .
-    container_name: laravel11_app
-    volumes:
-      - .:/var/www/html
-    depends_on: [db, redis]
-    networks: [laravel]
-
-  web:
-    image: nginx:1.25-alpine
-    container_name: laravel11_web
-    ports:
-      - "8080:80"
-    volumes:
-      - .:/var/www/html:ro
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on: [app]
-    networks: [laravel]
-
+  # === MySQL ===
   db:
     image: mysql:8.0
-    container_name: laravel11_db
+    container_name: ama_reserve_db
+    restart: unless-stopped
     environment:
-      MYSQL_DATABASE: laravel
-      MYSQL_USER: laravel
-      MYSQL_PASSWORD: secret
       MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: amaclinic_mdbz2025
+    ports:
+      - "3306:3306"
     volumes:
-      - dbdata:/var/lib/mysql
-    networks: [laravel]
+      - db-data:/var/lib/mysql
+    networks:
+      - ama_reserve-net
 
-  redis:
-    image: redis:7-alpine
-    container_name: laravel11_redis
-    networks: [laravel]
+  # === phpMyAdmin ===
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: ama_reserve_phpmyadmin
+    restart: unless-stopped
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: root
+    ports:
+      - "8080:80"      # http://localhost:8080
+    depends_on:
+      - db
+    networks:
+      - ama_reserve-net
+
+  # === Laravel backend (php-fpm) ===
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ama_reserve_backend
+    restart: unless-stopped
+    working_dir: /var/www/html
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: amaclinic_mdbz2025
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    depends_on:
+      - db
+    networks:
+      - ama_reserve-net
+
+  # === Nginx for Laravel backend ===
+  backend_web:
+    image: nginx:stable
+    container_name: ama_reserve_backend_nginx
+    restart: unless-stopped
+    ports:
+      - "8000:80"      # http://localhost:8000 -> Laravel
+    volumes:
+      - ./backend:/var/www/html
+      - ./nginx/backend.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - backend
+    networks:
+      - ama_reserve-net
+
+  # === Frontend: raw HTML + PHP ===
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ama_reserve_frontend
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/var/www/html
+    ports:
+      - "3000:80"
+    networks:
+      - ama_reserve-net   # or whatever your network is called
 
 volumes:
-  dbdata:
+  db-data:
 
 networks:
-  laravel:
+  ama_reserve-net:
     driver: bridge
